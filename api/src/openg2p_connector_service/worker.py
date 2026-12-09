@@ -15,6 +15,7 @@ from .database import get_engine
 from . import metrics as connector_metrics
 from .models import ConnectorDefinition
 from .services import IngestionService
+from .timeutil import naive_utc_now
 from .transports import (
     CHECKPOINT_STATE_KEY,
     Checkpoint,
@@ -146,7 +147,10 @@ async def _poll_async(connector_id: str) -> dict:
         connector = await session.get(ConnectorDefinition, connector_id)
         duration_s = time.monotonic() - started_at
         if connector is not None:
-            connector.last_poll_at = datetime.now(timezone.utc)
+            # Naive UTC: the column is TIMESTAMP WITHOUT TIME ZONE and asyncpg
+            # rejects a tz-aware value for it, which used to roll back the whole
+            # poll after the records had already been fetched and delivered.
+            connector.last_poll_at = naive_utc_now()
             connector.last_poll_duration_ms = int(duration_s * 1000)
             connector.last_poll_fetched = stats["fetched"]
             if poll_error is not None:
